@@ -1,0 +1,19 @@
+{
+  "slug": "game",
+  "name": "Game",
+  "version": "1.0.0",
+  "sdk": 6,
+  "description": "An in-game window for admins with the panel's game page: map rotation, jump and next map, skip and restart, the mode script (including the server's own scripts) and its settings.",
+  "author": "TMControlPanel",
+  "license": "MIT",
+  "repository": "https://github.com/tmservers/tmcontrolpanel-plugins",
+  "commands": ["game"],
+  "capabilities": [
+    "ui",
+    "maps:read",
+    "maps:write",
+    "mode:control",
+    "files:read"
+  ],
+  "helpText": "Opens the game window for server admins.\nCommands:\n/game - (admins) open the map rotation and script settings window"
+}
