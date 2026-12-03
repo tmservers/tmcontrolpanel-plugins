@@ -19,6 +19,43 @@ import type { PublishedRanking, Ranking } from "./types";
 const EMPTY_RANKINGS: PublishedRanking[] = [];
 const rankings = client.shared<PublishedRanking[]>("rankings", EMPTY_RANKINGS);
 const rankingsFrameRef = client.ref<CMlFrame>();
+const lastFlagCheck = client.state<Integer>(0);
+
+// Fake players (*fakeplayerN*) have no zone, so they get the World flag
+const initialFlagUrl = client.fn((login: string): string => {
+  if (TextLib.StartsWith("*", login)) return "file://Media/Flags/WOR.dds";
+  return "file://ZoneFlags/Login/" + login + "/country";
+});
+
+// ZoneFlags/Login fails for players whose zone the client doesn't know yet, so new joiners retry via CUser
+const countryFlagUrl = client.fn((login: string): string => {
+  // Fake players get a CountryFlagUrl that doesn't render; keep their World flag
+  if (TextLib.StartsWith("*", login)) return "";
+  for (const player of ml.Players) {
+    const user = player!.User;
+    if (user !== null) {
+      if (user.Login === login) return user.CountryFlagUrl;
+    }
+  }
+  return "";
+});
+
+const refreshFlags = client.fn((): void => {
+  const frame = rankingsFrameRef.control;
+  let index: Integer = 0;
+  while (index < 100) {
+    const row = frame.Controls[index + 1] as CMlFrame;
+    const login = row.DataAttributeGet("login");
+    if (login !== "" && row.DataAttributeGet("flag") === "") {
+      const url = countryFlagUrl(login);
+      if (url !== "") {
+        (row.Controls[3] as CMlQuad).ChangeImageUrl(url);
+        row.DataAttributeSet("flag", url);
+      }
+    }
+    index = index + 1;
+  }
+});
 
 const pointsText = client.fn(
   (ranking: PublishedRanking, mode: string, pointsLimit: Integer): string => {
@@ -74,9 +111,12 @@ function ClientBehavior({
           ? ColorLib.Hex3ToRgb(surfaceColor)
           : ColorLib.Hex3ToRgb(ranking.team.mainColor);
       (row.Controls[2] as CMlLabel).SetText(TextLib.ToText(ranking.rank));
-      (row.Controls[3] as CMlQuad).ChangeImageUrl(
-        "file://ZoneFlags/Login/" + ranking.login + "/country",
-      );
+      if (row.DataAttributeGet("login") !== ranking.login) {
+        (row.Controls[3] as CMlQuad).ChangeImageUrl(
+          initialFlagUrl(ranking.login),
+        );
+        row.DataAttributeSet("flag", "");
+      }
       (row.Controls[4] as CMlLabel).SetText(ranking.name);
       (row.Controls[5] as CMlLabel).SetText(
         pointsText(ranking, mode.value, pointsLimit.value),
@@ -88,12 +128,21 @@ function ClientBehavior({
     while (index < 100) {
       const row = frame.Controls[index + 1] as CMlFrame;
       row.DataAttributeSet("login", "");
+      row.DataAttributeSet("flag", "");
       row.Hide();
       index = index + 1;
     }
     let maxY = MathLib.ToReal(rankings.value.length) * rowStep - 42.0;
     if (maxY < 0.0) maxY = 0.0;
     frame.ScrollMax = vec2(0.0, maxY);
+    refreshFlags();
+  });
+
+  client.onFrame(() => {
+    if (ml.Now - lastFlagCheck.value >= 1000) {
+      lastFlagCheck.value = ml.Now;
+      refreshFlags();
+    }
   });
 
   return null;

@@ -26,6 +26,43 @@ const EMPTY_RECORDS: ClientRecord[] = [];
 const records = client.shared<ClientRecord[]>("records", EMPTY_RECORDS);
 const previousRecords = client.state<ClientRecord[]>([]);
 const recordsFrameRef = client.ref<CMlFrame>();
+const lastFlagCheck = client.state<Integer>(0);
+
+// Fake players (*fakeplayerN*) have no zone, so they get the World flag
+const initialFlagUrl = client.fn((login: string): string => {
+  if (TextLib.StartsWith("*", login)) return "file://Media/Flags/WOR.dds";
+  return "file://ZoneFlags/Login/" + login + "/country";
+});
+
+// ZoneFlags/Login fails for players whose zone the client doesn't know yet, so new joiners retry via CUser
+const countryFlagUrl = client.fn((login: string): string => {
+  // Fake players get a CountryFlagUrl that doesn't render; keep their World flag
+  if (TextLib.StartsWith("*", login)) return "";
+  for (const player of ml.Players) {
+    const user = player!.User;
+    if (user !== null) {
+      if (user.Login === login) return user.CountryFlagUrl;
+    }
+  }
+  return "";
+});
+
+const refreshFlags = client.fn((): void => {
+  const frame = recordsFrameRef.control;
+  let index: Integer = 0;
+  while (index < 100) {
+    const row = frame.Controls[index + 1] as CMlFrame;
+    const login = row.DataAttributeGet("login");
+    if (login !== "" && row.DataAttributeGet("flag") === "") {
+      const url = countryFlagUrl(login);
+      if (url !== "") {
+        (row.Controls[3] as CMlQuad).ChangeImageUrl(url);
+        row.DataAttributeSet("flag", url);
+      }
+    }
+    index = index + 1;
+  }
+});
 
 const formatClientTime = client.fn((time: Integer): string => {
   if (time <= 0) return "--:--.---";
@@ -58,9 +95,12 @@ function ClientBehavior({ rowStep = 5.25 }: { rowStep?: Real } = {}) {
       if (index >= 100) break;
       const row = frame.Controls[index + 1] as CMlFrame;
       (row.Controls[2] as CMlLabel).SetText(TextLib.ToText(record.rank));
-      (row.Controls[3] as CMlQuad).ChangeImageUrl(
-        "file://ZoneFlags/Login/" + record.login + "/country",
-      );
+      if (row.DataAttributeGet("login") !== record.login) {
+        (row.Controls[3] as CMlQuad).ChangeImageUrl(
+          initialFlagUrl(record.login),
+        );
+        row.DataAttributeSet("flag", "");
+      }
       (row.Controls[4] as CMlLabel).SetText(record.name);
       (row.Controls[5] as CMlLabel).SetText(record.timeText);
       row.DataAttributeSet("login", record.login);
@@ -70,12 +110,14 @@ function ClientBehavior({ rowStep = 5.25 }: { rowStep?: Real } = {}) {
     while (index < 100) {
       const row = frame.Controls[index + 1] as CMlFrame;
       row.DataAttributeSet("login", "");
+      row.DataAttributeSet("flag", "");
       row.Hide();
       index = index + 1;
     }
     let maxY = MathLib.ToReal(records.value.length) * rowStep - 42.0;
     if (maxY < 0.0) maxY = 0.0;
     frame.ScrollMax = vec2(0.0, maxY);
+    refreshFlags();
 
     for (const previous of previousRecords.value) {
       // keyof can't search an array of structs, so count the row instead
@@ -118,6 +160,13 @@ function ClientBehavior({ rowStep = 5.25 }: { rowStep?: Real } = {}) {
       }
     }
     previousRecords.value = records.value;
+  });
+
+  client.onFrame(() => {
+    if (ml.Now - lastFlagCheck.value >= 1000) {
+      lastFlagCheck.value = ml.Now;
+      refreshFlags();
+    }
   });
 
   return null;

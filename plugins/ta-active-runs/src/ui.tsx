@@ -25,6 +25,43 @@ interface ClientRun {
 const EMPTY_RUNS: ClientRun[] = [];
 const runs = client.shared<ClientRun[]>("runs", EMPTY_RUNS);
 const runsFrameRef = client.ref<CMlFrame>();
+const lastFlagCheck = client.state<Integer>(0);
+
+// Fake players (*fakeplayerN*) have no zone, so they get the World flag
+const initialFlagUrl = client.fn((login: string): string => {
+  if (TextLib.StartsWith("*", login)) return "file://Media/Flags/WOR.dds";
+  return "file://ZoneFlags/Login/" + login + "/country";
+});
+
+// ZoneFlags/Login fails for players whose zone the client doesn't know yet, so new joiners retry via CUser
+const countryFlagUrl = client.fn((login: string): string => {
+  // Fake players get a CountryFlagUrl that doesn't render; keep their World flag
+  if (TextLib.StartsWith("*", login)) return "";
+  for (const player of ml.Players) {
+    const user = player!.User;
+    if (user !== null) {
+      if (user.Login === login) return user.CountryFlagUrl;
+    }
+  }
+  return "";
+});
+
+const refreshFlags = client.fn((): void => {
+  const frame = runsFrameRef.control;
+  let index: Integer = 0;
+  while (index < 100) {
+    const row = frame.Controls[index + 1] as CMlFrame;
+    const login = row.DataAttributeGet("login");
+    if (login !== "" && row.DataAttributeGet("flag") === "") {
+      const url = countryFlagUrl(login);
+      if (url !== "") {
+        (row.Controls[2] as CMlQuad).ChangeImageUrl(url);
+        row.DataAttributeSet("flag", url);
+      }
+    }
+    index = index + 1;
+  }
+});
 
 // Rows are framemodel instances sharing control ids, so the clicked row comes from the event
 const spectateRow = client.fn((event: CMlScriptEvent): void => {
@@ -46,9 +83,10 @@ function ActiveRunsClient({ rowStep = 5.25 }: { rowStep?: Real } = {}) {
     for (const run of runs.value) {
       if (index >= 100) break;
       const row = frame.Controls[index + 1] as CMlFrame;
-      (row.Controls[2] as CMlQuad).ChangeImageUrl(
-        "file://ZoneFlags/Login/" + run.login + "/country",
-      );
+      if (row.DataAttributeGet("login") !== run.login) {
+        (row.Controls[2] as CMlQuad).ChangeImageUrl(initialFlagUrl(run.login));
+        row.DataAttributeSet("flag", "");
+      }
       (row.Controls[3] as CMlLabel).SetText(run.name);
       let checkpointText = TextLib.ToText(run.checkpoint);
       if (run.checkpoint === -69) checkpointText = "";
@@ -61,12 +99,21 @@ function ActiveRunsClient({ rowStep = 5.25 }: { rowStep?: Real } = {}) {
     while (index < 100) {
       const row = frame.Controls[index + 1] as CMlFrame;
       row.DataAttributeSet("login", "");
+      row.DataAttributeSet("flag", "");
       row.Hide();
       index = index + 1;
     }
     let maxY = MathLib.ToReal(runs.value.length) * rowStep - 42.0;
     if (maxY < 0.0) maxY = 0.0;
     frame.ScrollMax = vec2(0.0, maxY);
+    refreshFlags();
+  });
+
+  client.onFrame(() => {
+    if (ml.Now - lastFlagCheck.value >= 1000) {
+      lastFlagCheck.value = ml.Now;
+      refreshFlags();
+    }
   });
 
   return null;

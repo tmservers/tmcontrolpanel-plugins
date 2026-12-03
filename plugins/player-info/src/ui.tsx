@@ -18,6 +18,8 @@ const deviceText = client.state("");
 const cameraText = client.state("");
 const containerRef = client.ref<CMlFrame>();
 const flagRef = client.ref<CMlQuad>();
+// ZoneFlags/Login fails until the client knows the zone, so prefer CUser.CountryFlagUrl once it arrives
+const flagUrl = client.state("");
 
 const formatClientTime = client.fn((time: Integer): string => {
   if (time <= 0) return "--:--.---";
@@ -45,7 +47,11 @@ const refreshCard = client.fn(() => {
   for (const card of cards.value) {
     if (card.login !== currentLogin.value) continue;
     flagRef.control.ChangeImageUrl(
-      "file://ZoneFlags/Login/" + currentLogin.value + "/country",
+      flagUrl.value !== ""
+        ? flagUrl.value
+        : TextLib.StartsWith("*", currentLogin.value)
+          ? "file://Media/Flags/WOR.dds"
+          : "file://ZoneFlags/Login/" + currentLogin.value + "/country",
     );
     displayedName.value = currentName.value;
     personalBestText.value = formatClientTime(card.personalBest);
@@ -66,18 +72,24 @@ function ClientBehavior() {
       nextViewer = ml.InputPlayer.User.Login;
     let nextTarget = "";
     let nextName = "";
+    let nextFlag = "";
     if (ml.GUIPlayer !== null && ml.GUIPlayer.User !== null) {
       nextTarget = ml.GUIPlayer.User.Login;
       nextName = ml.GUIPlayer.User.Name;
+      // Fake players get a CountryFlagUrl that doesn't render
+      if (!TextLib.StartsWith("*", nextTarget))
+        nextFlag = ml.GUIPlayer.User.CountryFlagUrl;
     }
     if (
       nextViewer !== viewerLogin.value ||
       nextTarget !== currentLogin.value ||
-      nextName !== currentName.value
+      nextName !== currentName.value ||
+      nextFlag !== flagUrl.value
     ) {
       viewerLogin.value = nextViewer;
       currentLogin.value = nextTarget;
       currentName.value = nextName;
+      flagUrl.value = nextFlag;
       refreshCard();
     }
   });
