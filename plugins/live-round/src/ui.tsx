@@ -68,60 +68,90 @@ const spectateRow = client.fn((event: CMlScriptEvent): void => {
     ml.SetSpectateTarget(login);
   }
 });
-const finishRow = client.fn(
+// Shows or hides one row's finish frame; animate is false when it only changes content
+const showFinish = client.fn(
   (
-    login: string,
+    row: CMlFrame,
     points: Integer,
     visible: boolean,
     badge: string,
-    badgeVisible: boolean,
+    animate: boolean,
     clipFinish: boolean,
   ): void => {
-    const frame = roundsFrameRef.control;
-    for (const control of frame.Controls) {
-      // Controls[0] is the scroll background, not a row
-      if (control === frame.Controls[0]) continue;
-      const row = control as CMlFrame;
-      if (row.DataAttributeGet("login") !== login) continue;
-      // Clipped rows wrap the finish frame in a clip frame at the widget edge
-      const outer = row.Controls[8] as CMlFrame;
-      const finish = clipFinish ? (outer.Controls[0] as CMlFrame) : outer;
-      if (ml.AnimMgr !== null) ml.AnimMgr.Flush(finish);
-      let pointsText = "";
-      if (points > 0) pointsText = "+" + TextLib.ToText(points);
-      else if (points < 0) pointsText = "-" + TextLib.ToText(-points);
-      if (visible) (finish.Controls[1] as CMlLabel).SetText(pointsText);
-      (finish.Controls[3] as CMlLabel).SetText(badge);
-      // Broadcast keeps gold for WR only
-      if (clipFinish)
-        (finish.Controls[3] as CMlLabel).TextColor = ColorLib.Hex3ToRgb(
-          badge === "WR" ? "EB4" : "FFF",
-        );
-      if (visible && badgeVisible) {
-        (finish.Controls[2] as CMlQuad).Show();
-        (finish.Controls[3] as CMlLabel).Show();
-      } else {
-        (finish.Controls[2] as CMlQuad).Hide();
-        (finish.Controls[3] as CMlLabel).Hide();
-      }
-      if (ml.AnimMgr !== null)
-        ml.AnimMgr.Add(
-          finish,
-          clipFinish
-            ? visible
-              ? "<frame pos='0 0' />"
-              : "<frame pos='-14 0' />"
-            : visible
-              ? "<frame pos='55 0' />"
-              : "<frame pos='47.5 0' />",
-          600,
-          CAnimManager.EAnimManagerEasing.ExpInOut,
-        );
-      break;
+    // Clipped rows wrap the finish frame in a clip frame at the widget edge
+    const outer = row.Controls[8] as CMlFrame;
+    const finish = clipFinish ? (outer.Controls[0] as CMlFrame) : outer;
+    let pointsText = "";
+    if (points > 0) pointsText = "+" + TextLib.ToText(points);
+    else if (points < 0) pointsText = "-" + TextLib.ToText(-points);
+    if (visible) (finish.Controls[1] as CMlLabel).SetText(pointsText);
+    (finish.Controls[3] as CMlLabel).SetText(badge);
+    // Broadcast keeps gold for WR only
+    if (clipFinish)
+      (finish.Controls[3] as CMlLabel).TextColor = ColorLib.Hex3ToRgb(
+        badge === "WR" ? "EB4" : "FFF",
+      );
+    if (visible && badge !== "") {
+      (finish.Controls[2] as CMlQuad).Show();
+      (finish.Controls[3] as CMlLabel).Show();
+    } else {
+      (finish.Controls[2] as CMlQuad).Hide();
+      (finish.Controls[3] as CMlLabel).Hide();
+    }
+    if (animate && ml.AnimMgr !== null) {
+      ml.AnimMgr.Flush(finish);
+      ml.AnimMgr.Add(
+        finish,
+        clipFinish
+          ? visible
+            ? "<frame pos='0 0' />"
+            : "<frame pos='-14 0' />"
+          : visible
+            ? "<frame pos='55 0' />"
+            : "<frame pos='47.5 0' />",
+        600,
+        CAnimManager.EAnimManagerEasing.ExpInOut,
+      );
     }
   },
 );
-const previousFinishes = client.state<PublishedFinish[]>([]);
+// Finish frames belong to row slots, so reconcile every slot with the finish of the login it now holds
+const syncFinishes = client.fn((clipFinish: boolean): void => {
+  const frame = roundsFrameRef.control;
+  let index: Integer = 0;
+  while (index < ROWS) {
+    const row = frame.Controls[index + 1] as CMlFrame;
+    const login = row.DataAttributeGet("login");
+    let state = "";
+    let points: Integer = 0;
+    let badge = "";
+    if (login !== "") {
+      for (const finish of finishesData.value) {
+        if (finish.login !== login) continue;
+        points = finish.points;
+        if (finish.isPersonalBest) badge = "PB";
+        if (finish.isLocalRecord) badge = finish.localRecordText;
+        if (finish.isWorldRecord) badge = "WR";
+        state = login + "|" + TextLib.ToText(points) + "|" + badge;
+        break;
+      }
+    }
+    const previous = row.DataAttributeGet("finish");
+    if (previous !== state) {
+      row.DataAttributeSet("finish", state);
+      const visible = state !== "";
+      showFinish(
+        row,
+        points,
+        visible,
+        badge,
+        visible !== (previous !== ""),
+        clipFinish,
+      );
+    }
+    index = index + 1;
+  }
+});
 // rowStep: distance between rows; Broadcast joins them without the 0.25 gap
 // clipFinish: the finish frame sits in a clip frame past the time box
 function ClientBehavior({
@@ -178,6 +208,7 @@ function ClientBehavior({
     frame.ScrollMax = vec2(0.0, maxY);
     frame.Size = vec2(69.0, MathLib.ToReal(rowCountData.value) * rowStep);
     refreshFlags();
+    syncFinishes(clipFinish);
   });
 
   client.onFrame(() => {
@@ -186,52 +217,7 @@ function ClientBehavior({
       refreshFlags();
     }
   });
-  client.watch(finishesData, () => {
-    if (finishesData.value.length > previousFinishes.value.length) {
-      for (const finish of finishesData.value) {
-        let found = false;
-        for (const oldFinish of previousFinishes.value)
-          if (oldFinish.login === finish.login) found = true;
-        if (!found) {
-          let badge = "";
-          if (finish.isPersonalBest) badge = "PB";
-          if (finish.isLocalRecord) badge = finish.localRecordText;
-          if (finish.isWorldRecord) badge = "WR";
-          finishRow(
-            finish.login,
-            finish.points,
-            true,
-            badge,
-            finish.isPersonalBest ||
-              finish.isLocalRecord ||
-              finish.isWorldRecord,
-            clipFinish,
-          );
-        }
-      }
-    } else if (finishesData.value.length < previousFinishes.value.length) {
-      for (const round of roundsData.value)
-        finishRow(round.login, 0, false, "", false, clipFinish);
-      for (const finish of finishesData.value) {
-        let badge = "";
-        if (finish.isPersonalBest) badge = "PB";
-        if (finish.isLocalRecord) badge = finish.localRecordText;
-        if (finish.isWorldRecord) badge = "WR";
-        finishRow(
-          finish.login,
-          finish.points,
-          true,
-          badge,
-          finish.isPersonalBest || finish.isLocalRecord || finish.isWorldRecord,
-          clipFinish,
-        );
-      }
-    } else if (finishesData.value.length === 0) {
-      for (const round of roundsData.value)
-        finishRow(round.login, 0, false, "", false, clipFinish);
-    }
-    previousFinishes.value = finishesData.value;
-  });
+  client.watch(finishesData, () => syncFinishes(clipFinish));
   return null;
 }
 function DefaultLiveRoundWidget(props: WidgetRenderProps) {
