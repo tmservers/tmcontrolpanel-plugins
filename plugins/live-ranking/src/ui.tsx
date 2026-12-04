@@ -79,10 +79,8 @@ const pointsText = client.fn(
 // Rows are framemodel instances sharing control ids, so the clicked row comes from the event
 const spectateRow = client.fn((event: CMlScriptEvent): void => {
   const login = (event.Control!.Parent as CMlFrame).DataAttributeGet("login");
-  if (login !== "") {
-    if (!ml.IsSpectatorClient) ml.RequestSpectatorClient(true);
-    ml.SetSpectateTarget(login);
-  }
+  // Only move the camera; forcing spectator mode would keep a player who DNF'd out of the next round
+  if (login !== "") ml.SetSpectateTarget(login);
 });
 
 // rowStep: distance between rows; Broadcast joins them without the 0.25 gap
