@@ -134,7 +134,9 @@ const syncFinishes = client.fn((clipFinish: boolean): void => {
         break;
       }
     }
-    const previous = row.DataAttributeGet("finish");
+    let previous = "";
+    if (row.DataAttributeExists("finish"))
+      previous = row.DataAttributeGet("finish");
     if (previous !== state) {
       row.DataAttributeSet("finish", state);
       const visible = state !== "";
@@ -165,6 +167,15 @@ function ClientBehavior({
     const frame = roundsFrameRef.control;
     frame.ScrollActive = true;
     frame.ScrollMin = vec2(0.0, 0.0);
+    // Reading a data attribute that was never set is a script error, so seed every row
+    let index: Integer = 0;
+    while (index < ROWS) {
+      const row = frame.Controls[index + 1] as CMlFrame;
+      row.DataAttributeSet("login", "");
+      row.DataAttributeSet("flag", "");
+      row.DataAttributeSet("finish", "");
+      index = index + 1;
+    }
   });
   client.watch(roundsData, () => {
     const frame = roundsFrameRef.control;
