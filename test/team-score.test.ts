@@ -86,6 +86,13 @@ describe("team-score helpers", () => {
 });
 
 describe("team-score plugin", () => {
+  it("hides off the top of the screen while driving", async () => {
+    const h = await withPackage();
+    const widget = h.session.lastManialink("plg.team-score.team-score") ?? "";
+    expect(widget).toContain("hidescript();");
+    expect(widget).toContain("widgetBasePosition[1] + 180.0");
+  });
+
   it("loads only in teams mode", async () => {
     const h = await createHarness({
       packages: [{ bytes: await firstPartyPackage("team-score") }],
