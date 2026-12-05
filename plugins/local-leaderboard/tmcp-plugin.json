@@ -1,0 +1,40 @@
+{
+  "slug": "local-leaderboard",
+  "name": "Local Leaderboard",
+  "version": "1.3.1",
+  "sdk": 7,
+  "description": "A widget that lists the server's local records for the current map, fastest first.",
+  "author": "TMControlPanel",
+  "license": "MIT",
+  "repository": "https://github.com/MRegterschot/tmcontrolpanel-plugins",
+  "capabilities": ["ui", "records:read"],
+  "hideUiModules": {
+    "modules": ["Race_Record"],
+    "setting": "hideNativeRecords"
+  },
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "limit": {
+        "type": "integer",
+        "title": "Records shown",
+        "description": "How many local records the widget lists.",
+        "default": 25,
+        "minimum": 1,
+        "maximum": 100
+      },
+      "title": {
+        "type": "string",
+        "title": "Title",
+        "description": "Text shown in the widget header.",
+        "default": "Local Records"
+      },
+      "hideNativeRecords": {
+        "type": "boolean",
+        "title": "Hide the game's records widget",
+        "description": "Hides the built-in Race_Record HUD element while this plugin runs.",
+        "default": true
+      }
+    }
+  }
+}

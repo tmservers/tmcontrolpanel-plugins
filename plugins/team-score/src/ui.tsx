@@ -157,7 +157,7 @@ function TeamScoreClient() {
 function DefaultTeamScoreWidget(props: WidgetRenderProps) {
   const { color, font } = kit.useTokens();
   return (
-    <WidgetFrame {...props}>
+    <WidgetFrame {...props} hideDirection="up">
       <TeamScoreClient />
       <frame id="team-score" ref={scoreFrame} size={[116, 16]}>
         <Panel id="stripe-0" tone="surface" pos={[0, 0]} size={[10, 10]} />
@@ -287,7 +287,7 @@ function DefaultTeamScoreWidget(props: WidgetRenderProps) {
 function BroadcastTeamScoreWidget(props: WidgetRenderProps) {
   const { color, font } = kit.useTokens();
   return (
-    <WidgetFrame {...props}>
+    <WidgetFrame {...props} hideDirection="up">
       <TeamScoreClient />
       <frame id="team-score" ref={scoreFrame} size={[116, 16]}>
         <quad id="stripe-0" pos={[0, 0]} size={[10, 10]} />

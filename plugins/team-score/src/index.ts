@@ -106,6 +106,7 @@ class TeamScorePlugin {
         component: TeamScoreWidget,
         updateComponent: TeamScoreUpdate,
         position: { x: -57, y: 88 },
+        hideWhileDriving: true,
       });
       this.widget.setData({ state: this.state() });
       this.widget.display();

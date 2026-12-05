@@ -1,14 +1,18 @@
 {
   "slug": "live-round",
   "name": "Live Round",
-  "version": "2.1.15",
-  "sdk": 5,
+  "version": "2.2.0",
+  "sdk": 7,
   "description": "A widget that shows live timings of players during a round.",
   "author": "TMControlPanel",
   "license": "MIT",
   "repository": "https://github.com/MRegterschot/tmcontrolpanel-plugins",
   "gamemodes": ["rounds", "cup", "reversecup", "teams"],
   "capabilities": ["ui", "records:read", "nadeo:read"],
+  "hideUiModules": {
+    "modules": ["Rounds_SmallScoresTable"],
+    "setting": "hideNativeScores"
+  },
   "configSchema": {
     "type": "object",
     "properties": {
@@ -28,6 +32,12 @@
         "title": "Row count",
         "minimum": 1,
         "default": 8
+      },
+      "hideNativeScores": {
+        "type": "boolean",
+        "title": "Hide the game's scores table",
+        "description": "Hides the built-in Rounds_SmallScoresTable HUD element while this plugin runs.",
+        "default": true
       }
     }
   }
