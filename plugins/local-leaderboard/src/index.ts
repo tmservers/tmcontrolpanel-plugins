@@ -25,6 +25,7 @@ class LocalLeaderboardPlugin {
       component: LocalLeaderboardWidget,
       updateComponent: LocalLeaderboardUpdate,
       position: { x: -156, y: 20 },
+      hideWhileDriving: true,
     });
     this.render = throttle(ctx, () => this.send(), 100);
     ctx.on("beginMap", () => this.reload());

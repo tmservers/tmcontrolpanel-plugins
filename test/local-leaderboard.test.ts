@@ -62,6 +62,15 @@ const order = (h: Pack) =>
   [...update(h).matchAll(/login = "([^"]*)"/g)].map((m) => m[1]);
 
 describe("local-leaderboard", () => {
+  it("hides to the side while driving", async () => {
+    const h = await start(stored);
+    const xml = h.session.lastManialink(WIDGET) ?? "";
+    expect(xml).toContain("hidescript();");
+    expect(xml).toContain(
+      "x = (HS_Target.Size[0] * -HS_Target.RelativeScale) - 322.0;",
+    );
+  });
+
   it("shows flags through the SDK's CountryFlag", async () => {
     const h = await start(stored);
     const xml = h.session.lastManialink(WIDGET) ?? "";
