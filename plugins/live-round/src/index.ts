@@ -23,6 +23,7 @@ interface Config {
   localRecordText?: string;
   showPoints?: boolean;
   rowCount?: number;
+  hideNativeScores?: boolean;
 }
 type Finish = {
   login: string;
