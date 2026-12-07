@@ -1,0 +1,35 @@
+{
+  "slug": "scoreboard",
+  "name": "Scoreboard",
+  "version": "1.2.0",
+  "sdk": 7,
+  "description": "Replaces the game's scoreboard with a themed one that shows ranks, flags, points or times, teams and round progress.",
+  "author": "TMControlPanel",
+  "license": "MIT",
+  "repository": "https://github.com/MRegterschot/tmcontrolpanel-plugins",
+  "capabilities": ["ui"],
+  "hideUiModules": {
+    "modules": ["Race_ScoresTable"]
+  },
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "width": {
+        "type": "integer",
+        "title": "Width",
+        "description": "Width of the scoreboard in manialink units.",
+        "default": 180,
+        "minimum": 140,
+        "maximum": 300
+      },
+      "height": {
+        "type": "integer",
+        "title": "Height",
+        "description": "Height of the scoreboard in manialink units.",
+        "default": 90,
+        "minimum": 50,
+        "maximum": 170
+      }
+    }
+  }
+}
