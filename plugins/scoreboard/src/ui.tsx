@@ -32,6 +32,8 @@ const SCORE_GAP = 3;
 
 const SPECTATOR_ICON = "";
 const DISCONNECTED_ICON = "";
+const ELIMINATED_ICON = "";
+const LAST_CHANCE_ICON = "";
 
 // Medal colors of the top three, a fixed convention rather than a theme color
 const MEDALS = ["DB4", "BBC", "C85"];
@@ -137,14 +139,25 @@ Text SB_StyleTime(Integer _Time) {
   return SB_Muted() ^ Head ^ SB_Primary() ^ Tail;
 }
 
+Text SB_Alert() {
+  return "$" ^ TL::ColorToText(SB_Readable(CL::HexToRgb("D22")));
+}
+
+// Reverse cup thresholds: -10000 spectator, -2000 eliminated, -1000 last chance
+Text SB_ReverseCupIcon(Integer _Points) {
+  declare Boolean TmcpSb_ReverseCup for UI = False;
+  if (!TmcpSb_ReverseCup || _Points > -1000) return "";
+  if (_Points <= -10000) return "${SPECTATOR_ICON}";
+  if (_Points <= -2000) return SB_Alert() ^ "${ELIMINATED_ICON}";
+  return SB_Alert() ^ "${LAST_CHANCE_ICON}";
+}
+
 Text SB_StylePoints(Integer _Points) {
   declare Boolean TmcpSb_ReverseCup for UI = False;
-  // Reverse cup thresholds: -10000 spectator, -2000 eliminated, -1000 last chance
   if (TmcpSb_ReverseCup && _Points <= -1000) {
     if (_Points <= -10000) return SB_Muted() ^ "-";
-    declare Text Alert = "$" ^ TL::ColorToText(SB_Readable(CL::HexToRgb("D22")));
-    if (_Points <= -2000) return Alert ^ "E";
-    return Alert ^ "LC";
+    if (_Points <= -2000) return SB_Alert() ^ "E";
+    return SB_Alert() ^ "LC";
   }
   declare Text Points = TL::ToText(_Points);
   if (_Points < 0) return SB_Primary() ^ Points;
@@ -206,7 +219,8 @@ Void SB_FillScore(CMlFrame _Row, CSmScore _Score, Integer _Rank) {
   declare Vec3 SB_DefaultColor for CustomLabel = CustomLabel.TextColor;
   CustomLabel.TextColor = SB_DefaultColor;
 
-  if (Net_TMGame_ScoresTable_CustomPoints.existskey(AccountId) && SB_ScoreMode != ScoresTable_Common::C_Mode_Trophy) {
+  // The status icon replaces the mode's own "Spectator", "Eliminated" and "Last Chance" labels
+  if (SB_ReverseCupIcon(_Score.Points) == "" && Net_TMGame_ScoresTable_CustomPoints.existskey(AccountId) && SB_ScoreMode != ScoresTable_Common::C_Mode_Trophy) {
     declare Text[] Custom = Net_TMGame_ScoresTable_CustomPoints[AccountId];
     if (Custom.existskey(0)) CustomLabel.Value = Custom[0];
     if (Custom.existskey(1) && Custom[1] != "") CustomLabel.TextColor = SB_Readable(CL::HexToRgb(Custom[1]));
@@ -263,16 +277,19 @@ Void SB_FillRow(CMlFrame _Row, CSmScore _Score, Integer _Rank, Boolean _Online, 
   SB_Login = _Score.User.Login;
   declare CMlLabel Rank = (_Row.GetFirstChild("rank") as CMlLabel);
   declare CMlLabel Club = (_Row.GetFirstChild("club") as CMlLabel);
+  declare CMlLabel ClubShadow = (_Row.GetFirstChild("club_shadow") as CMlLabel);
   declare CMlLabel Name = (_Row.GetFirstChild("name") as CMlLabel);
   declare CMlLabel Status = (_Row.GetFirstChild("status") as CMlLabel);
   declare CMlQuad Flag = (_Row.GetFirstChild("flag") as CMlQuad);
   Rank.Value = TL::ToText(_Rank);
   if (Flag.DataAttributeGet("login") != SB_Login) Flag.DataAttributeSet("login", SB_Login);
   Club.Value = _Score.User.ClubTag;
+  // Same tag without its colors, so bold or wide letters still line up
+  ClubShadow.Value = TL::RegexReplace("[$]([0-9a-fA-F]{1,3}|[gG])", _Score.User.ClubTag, "g", "");
   Name.Value = _Score.User.Name;
   if (!_Online) Status.Value = "${DISCONNECTED_ICON}";
   else if (_Spectator) Status.Value = "${SPECTATOR_ICON}";
-  else Status.Value = "";
+  else Status.Value = SB_ReverseCupIcon(_Score.Points);
   SB_FillScore(_Row, _Score, _Rank);
 
   // The club tag only takes room when there is one; the name fills up to the extras
@@ -443,6 +460,7 @@ if (Now - SB_LastHeader >= 750) {
 
 function RowModel({ colW }: { colW: number }) {
   const { color, font } = kit.useTokens();
+  const shadow = 0.25;
   const mid = -ROW_H / 2;
   return (
     <framemodel id="sb-row">
@@ -470,13 +488,22 @@ function RowModel({ colW }: { colW: number }) {
         pos={[FLAG_X, -(ROW_H - 3.6) / 2]}
         size={[5.4, 3.6]}
       />
-      {/* Club tags keep their own colors; the shadow keeps light ones readable */}
+      {/* Club tags keep their own colors; the dark copy keeps light ones readable */}
+      <label
+        id="club_shadow"
+        textcolor={color.surface}
+        textfont={font.title}
+        pos={[CLUB_X + shadow, mid - shadow]}
+        size={[9, ROW_H]}
+        valign="center2"
+        textsize={1}
+      />
       <label
         id="club"
         textcolor={color.contentTextMuted}
         textfont={font.title}
-        textemboss
         pos={[CLUB_X, mid]}
+        z-index={1}
         size={[9, ROW_H]}
         valign="center2"
         textsize={1}

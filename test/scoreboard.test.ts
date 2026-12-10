@@ -48,8 +48,10 @@ describe("scoreboard", () => {
   });
 
   it("draws club tags with a shadow", async () => {
-    expect(page(await start())).toMatch(
-      /<label[^>]*\bid="club"[^>]*\btextemboss="1"/,
+    const xml = page(await start());
+    expect(xml.indexOf('id="club_shadow"')).toBeGreaterThan(-1);
+    expect(xml.indexOf('id="club_shadow"')).toBeLessThan(
+      xml.indexOf('id="club"'),
     );
   });
 
