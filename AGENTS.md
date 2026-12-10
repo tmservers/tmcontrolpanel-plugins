@@ -40,18 +40,8 @@ bun run setup
 
 Generation supplies Prisma types for the harness; no database migration is needed.
 
-```bash
-# Scaffold a new plugin; replace my-greeting and its display name.
-bun .controlpanel/packages/plugin-sdk/src/cli/main.ts init plugins/my-greeting --slug my-greeting --name "My Greeting"
-bun run typecheck
-bun run test -- test/my-greeting.test.ts
-# Package for private testing without creating a registry version.
-bun .controlpanel/packages/plugin-sdk/src/cli/main.ts pack plugins/my-greeting
-bun .controlpanel/packages/plugin-sdk/src/cli/main.ts validate plugins/my-greeting/dist/my-greeting-0.1.0.zip
-```
-
-Use the actual manifest version in archive paths. The scaffold's package file
-assumes a published SDK; use the root tooling above in this repository.
+To scaffold, test and privately package a new plugin, follow
+`.claude/skills/new-plugin/SKILL.md`.
 
 ## Implementing plugins
 
@@ -109,31 +99,11 @@ server is available, report them as unverified rather than claiming they passed.
 
 ## Packaging and publishing
 
-Published versions are immutable. Changes to packaged source, templates, manifest
-or docs require a new semantic version. Never overwrite old archives, recalculate
-old descriptors to hide a mismatch, or delete historical versions.
-
-When preparing a registry release, set the new manifest version, then run:
-
-```bash
-bun run build --publish --plugins=my-greeting
-bun run check
-bun run site
-```
-
-Select only changed slugs (comma-separated if needed). `--publish` creates local
-`versions/<version>.json` and `<slug>-<version>.zip`; it does not publish the remote
-marketplace. Include those artifacts alongside source, tests and plugin README
-changes. Keep `dist/`, `_site/`, `.controlpanel` and `node_modules` out of commits.
-Merging to `main` publishes the marketplace through GitHub Pages.
-
-Private uploads cannot use reserved first-party slugs. Test first-party changes
-through the local registry (`bun run dev`) and the panel's Update flow, following
-`wiki/Developing-and-Testing.md` and `wiki/Getting-Started.md`.
-
-Wiki source lives in `wiki/`. Add new pages to `wiki/Home.md`, `wiki/_Sidebar.md`
-and the README's developer guide. `bun run wiki:publish` pushes those pages to the
-separate GitHub wiki repository; it is a remote publication, not a preview.
+Published versions are immutable: any change to packaged source, templates, manifest
+or docs needs a new semantic version, and old archives are never overwritten or
+deleted. For the release steps (`build --publish`, `check`, `site`) and wiki
+publishing, follow `.claude/skills/release-plugin/SKILL.md`. `bun run wiki:publish`
+is a remote publication; run it only when asked.
 
 Finish by reporting what changed, checks actually run, and any remaining manual
 verification or setup blockers.
