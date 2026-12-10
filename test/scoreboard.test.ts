@@ -32,6 +32,27 @@ describe("scoreboard", () => {
     expect(xml.match(/<frameinstance\b/g)).toHaveLength(80);
   });
 
+  it("keeps the best time clear of a five-digit negative score", async () => {
+    const xml = page(await start());
+    const x = (id: string) =>
+      Number(
+        xml
+          .match(new RegExp(`<label[^>]*\\bid="${id}"[^>]*>`))?.[0]
+          .match(/\bpos="(-?[\d.]+)/)?.[1],
+      );
+    // "-10000" is about 12.5 units wide
+    expect(x("score") - x("best")).toBeGreaterThanOrEqual(15);
+    expect(x("sb_legend_score_0") - x("sb_legend_best_0")).toBe(
+      x("score") - x("best"),
+    );
+  });
+
+  it("draws club tags with a shadow", async () => {
+    expect(page(await start())).toMatch(
+      /<label[^>]*\bid="club"[^>]*\btextemboss="1"/,
+    );
+  });
+
   it("names the game mode on the update page", async () => {
     const h = await start();
     expect(update(h)).toMatch(/TmcpSb_Mode = "[A-Za-z0-9 ]*";/);
@@ -57,6 +78,16 @@ describe("scoreboard", () => {
     await h.clock.advance(100);
     expect(update(h)).toContain("TmcpSb_WarmUp = False;");
     expect(update(h)).toContain("TmcpSb_Round = 1;");
+  });
+
+  it("tells the scoreboard when the mode is reverse cup", async () => {
+    const h = await start();
+    expect(update(h)).toContain("TmcpSb_ReverseCup = False;");
+
+    h.runtime.state.liveInfo.type = "reversecup";
+    await h.script("Maniaplanet.StartRound_Start");
+    await h.clock.advance(100);
+    expect(update(h)).toContain("TmcpSb_ReverseCup = True;");
   });
 
   it("does not resend the main page for an unchanged map layout", async () => {

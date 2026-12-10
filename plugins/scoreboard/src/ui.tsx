@@ -25,8 +25,10 @@ const CLUB_X = 15;
 // Score column right edge, and the column widths for times and for points
 const SCORE_X = -2;
 const TIME_W = 15;
-const POINTS_W = 8;
+// Fits five digits and a minus sign, e.g. -10000
+const POINTS_W = 13;
 const BEST_W = 14;
+const SCORE_GAP = 3;
 
 const SPECTATOR_ICON = "";
 const DISCONNECTED_ICON = "";
@@ -41,6 +43,7 @@ const DEFAULT_META: ScoreboardMeta = {
   warmUp: false,
   warmUpRound: -1,
   warmUpTotal: -1,
+  reverseCup: false,
   mode: "",
 };
 
@@ -66,6 +69,7 @@ declare Integer TmcpSb_PointsLimit for UI = -1;
 declare Boolean TmcpSb_WarmUp for UI = False;
 declare Integer TmcpSb_WarmUpRound for UI = -1;
 declare Integer TmcpSb_WarmUpTotal for UI = -1;
+declare Boolean TmcpSb_ReverseCup for UI = False;
 declare Text TmcpSb_Mode for UI = "";
 `;
 
@@ -99,6 +103,24 @@ declare Integer SB_LastHeader;
 Text SB_Muted() { return "$${color.contentTextMuted}"; }
 Text SB_Primary() { return "$${color.contentText}"; }
 
+Real SB_Luminance(Vec3 _Color) {
+  return 0.2126 * _Color.X * _Color.X + 0.7152 * _Color.Y * _Color.Y + 0.0722 * _Color.Z * _Color.Z;
+}
+
+// Shifts a color toward the row's text color until it is readable on the row (4.5:1)
+Vec3 SB_Readable(Vec3 _Color) {
+  declare Vec3 Target = CL::HexToRgb("${color.contentText}");
+  declare Real Back = SB_Luminance(CL::HexToRgb("${color.content}"));
+  declare Vec3 Result = _Color;
+  for (I, 1, 10) {
+    declare Real Front = SB_Luminance(Result);
+    declare Real Contrast = (ML::Max(Front, Back) + 0.05) / (ML::Min(Front, Back) + 0.05);
+    declare Real Mix = ML::ToReal(I) / 10.0;
+    if (Contrast < 4.5) Result = _Color * (1.0 - Mix) + Target * Mix;
+  }
+  return Result;
+}
+
 Boolean SB_ShowsPoints() {
   return UseClans
     || SB_ScoreMode == ScoresTable_Common::C_Mode_Points
@@ -116,7 +138,16 @@ Text SB_StyleTime(Integer _Time) {
 }
 
 Text SB_StylePoints(Integer _Points) {
+  declare Boolean TmcpSb_ReverseCup for UI = False;
+  // Reverse cup thresholds: -10000 spectator, -2000 eliminated, -1000 last chance
+  if (TmcpSb_ReverseCup && _Points <= -1000) {
+    if (_Points <= -10000) return SB_Muted() ^ "-";
+    declare Text Alert = "$" ^ TL::ColorToText(SB_Readable(CL::HexToRgb("D22")));
+    if (_Points <= -2000) return Alert ^ "E";
+    return Alert ^ "LC";
+  }
   declare Text Points = TL::ToText(_Points);
+  if (_Points < 0) return SB_Primary() ^ Points;
   declare Text Pad = "";
   for (I, 1, 3 - TL::Length(Points)) {
     Pad ^= "0";
@@ -133,7 +164,7 @@ Integer SB_LastTime(Integer[] _Times) {
 // Left edge of the score columns; the nickname and extras stay left of it
 Real SB_ColumnsLeft() {
   declare Real X = ${real(SCORE_X)} - SB_ScoreW;
-  if (SB_ShowBest) X -= ${real(BEST_W)} + 1.5;
+  if (SB_ShowBest) X -= ${real(BEST_W)} + ${real(SCORE_GAP)};
   return X;
 }
 
@@ -142,7 +173,7 @@ Void SB_Layout() {
   SB_ShowBest = SB_ShowsPoints() && !UseClans;
   SB_ScoreW = ${real(TIME_W)};
   if (SB_ShowsPoints()) SB_ScoreW = ${real(POINTS_W)};
-  declare Real BestX = ${real(SCORE_X)} - SB_ScoreW - 1.5;
+  declare Real BestX = ${real(SCORE_X)} - SB_ScoreW - ${real(SCORE_GAP)};
 
   foreach (Control in SB_Rows.Controls) {
     declare CMlFrame Row = (Control as CMlFrame);
@@ -178,13 +209,14 @@ Void SB_FillScore(CMlFrame _Row, CSmScore _Score, Integer _Rank) {
   if (Net_TMGame_ScoresTable_CustomPoints.existskey(AccountId) && SB_ScoreMode != ScoresTable_Common::C_Mode_Trophy) {
     declare Text[] Custom = Net_TMGame_ScoresTable_CustomPoints[AccountId];
     if (Custom.existskey(0)) CustomLabel.Value = Custom[0];
-    if (Custom.existskey(1) && Custom[1] != "") CustomLabel.TextColor = CL::HexToRgb(Custom[1]);
+    if (Custom.existskey(1) && Custom[1] != "") CustomLabel.TextColor = SB_Readable(CL::HexToRgb(Custom[1]));
   }
 
   if (SB_ShowsPoints()) {
     ScoreLabel.Value = SB_StylePoints(_Score.Points);
     BestLabel.Value = SB_StyleTime(SB_LastTime(_Score.BestRaceTimes));
-    Scored = _Score.Points > 0;
+    declare Boolean TmcpSb_ReverseCup for UI = False;
+    Scored = _Score.Points > 0 || (TmcpSb_ReverseCup && _Score.Points > -2000);
     if (_Score.RoundPoints > 0) RoundLabel.Value = "+" ^ _Score.RoundPoints;
     if (_Score.RoundPoints < 0) RoundLabel.Value = "" ^ _Score.RoundPoints;
   } else if (SB_ScoreMode == ScoresTable_Common::C_Mode_PrevTime) {
@@ -410,6 +442,7 @@ if (Now - SB_LastHeader >= 750) {
 }
 
 function RowModel({ colW }: { colW: number }) {
+  const { color, font } = kit.useTokens();
   const mid = -ROW_H / 2;
   return (
     <framemodel id="sb-row">
@@ -437,10 +470,12 @@ function RowModel({ colW }: { colW: number }) {
         pos={[FLAG_X, -(ROW_H - 3.6) / 2]}
         size={[5.4, 3.6]}
       />
-      <Label
+      {/* Club tags keep their own colors; the shadow keeps light ones readable */}
+      <label
         id="club"
-        tone="contentTextMuted"
-        font="title"
+        textcolor={color.contentTextMuted}
+        textfont={font.title}
+        textemboss
         pos={[CLUB_X, mid]}
         size={[9, ROW_H]}
         valign="center2"
@@ -470,7 +505,7 @@ function RowModel({ colW }: { colW: number }) {
           id="best"
           tone="contentTextMuted"
           font="title"
-          pos={[SCORE_X - POINTS_W - 1.5, mid]}
+          pos={[SCORE_X - POINTS_W - SCORE_GAP, mid]}
           size={[BEST_W, ROW_H]}
           halign="right"
           valign="center2"
@@ -555,7 +590,7 @@ function ColumnLegend({
       <Label
         {...common}
         id={`sb_legend_best_${column}`}
-        pos={[colW + SCORE_X - POINTS_W - 1.5, y]}
+        pos={[colW + SCORE_X - POINTS_W - SCORE_GAP, y]}
         size={[BEST_W, LEGEND_H]}
         halign="right"
         text="BEST"
@@ -670,6 +705,7 @@ TmcpSb_PointsLimit = ${int(meta.pointsLimit)};
 TmcpSb_WarmUp = ${meta.warmUp ? "True" : "False"};
 TmcpSb_WarmUpRound = ${int(meta.warmUpRound)};
 TmcpSb_WarmUpTotal = ${int(meta.warmUpTotal)};
+TmcpSb_ReverseCup = ${meta.reverseCup ? "True" : "False"};
 TmcpSb_Mode = "${String(meta.mode ?? "").replace(/[^A-Za-z0-9 ]/g, "")}";
 `}</Script.Main>
     </Manialink>

@@ -109,6 +109,7 @@ class ScoreboardPlugin {
       warmUp: liveInfo.isWarmUp,
       warmUpRound: positive(liveInfo.warmUpRound),
       warmUpTotal: positive(liveInfo.warmUpTotalRounds),
+      reverseCup: this.ctx.live.isReverseCup,
       mode: modeName(liveInfo.mode),
     };
   }

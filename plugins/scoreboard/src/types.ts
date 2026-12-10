@@ -11,6 +11,8 @@ export interface ScoreboardMeta {
   warmUp: boolean;
   warmUpRound: number;
   warmUpTotal: number;
+  // Points below zero then stand for last chance, eliminated or spectating
+  reverseCup: boolean;
   // Display name of the game mode, letters, digits and spaces only
   mode: string;
 }
